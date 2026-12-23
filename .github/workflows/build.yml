@@ -21,7 +21,7 @@ jobs:
           mkdir -p ~/ofox && cd ~/ofox
           git config --global user.name "an5403498-rgb"
           git config --global user.email "an5403498-rgb@github.com"
-          repo init -u https://gitlab.com/OrangeFox/Manifest.git -b fox_10.0 --no-repo-verify
+          repo init -u https://gitlab.com/OrangeFox/Manifest.git -b fox_9.0 --no-repo-verify
           repo sync -c --no-tags --no-clone-bundle --no-repo-verify -j2
 
       - name: Masukkan Pohon Perangkat

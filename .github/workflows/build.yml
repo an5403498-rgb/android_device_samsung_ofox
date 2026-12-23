@@ -1,0 +1,57 @@
+name: Bangun OrangeFox A2 Core (Android 10)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Siapkan Lingkungan
+        run: |
+          sudo apt update && sudo apt install -y git bc bison flex libssl-dev libelf-dev zip unzip python3 curl
+          sudo ln -sf /usr/bin/python3 /usr/bin/python
+          mkdir -p ~/.local/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/.local/bin/repo
+          chmod a+x ~/.local/bin/repo
+          echo "PATH=$HOME/.local/bin:$PATH" >> $GITHUB_ENV
+
+      - name: Inisialisasi Sumber OrangeFox
+        run: |
+          mkdir -p ~/ofox && cd ~/ofox
+          git config --global user.name "an5403498-rgb"
+          git config --global user.email "an5403498-rgb@github.com"
+          repo init -u https://gitlab.com/OrangeFox/Manifest.git -b fox_10.0 --no-repo-verify
+          repo sync -c --no-tags --no-clone-bundle --no-repo-verify -j2
+
+      - name: Masukkan Pohon Perangkat
+        run: |
+          cd ~/ofox
+          mkdir -p device/samsung
+          git clone --depth=1 -b lineage-17.1 https://github.com/foxtoyevski/android_device_samsung_a2corelte.git device/samsung/a2corelte
+
+      - name: Bangun OrangeFox
+        run: |
+          cd ~/ofox
+          export ALLOW_MISSING_DEPENDENCIES=true
+          source build/envsetup.sh
+          lunch twrp_a2corelte-eng
+          mka recoveryimage
+
+      - name: Cari & Salin file
+        id: copyimg
+        run: |
+          cd ~/ofox
+          IMG=$(find out -name "OrangeFox*.img" -o -name "recovery.img" | head -n 1)
+          cp $IMG ./OrangeFox_A2_Core.img
+          echo "file=./OrangeFox_A2_Core.img" >> $GITHUB_OUTPUT
+
+      - name: Upload ke GitHub Releases
+        uses: softprops/action-gh-release@v1
+        if: success()
+        with:
+          tag_name: v1.0
+          name: "OrangeFox untuk Samsung A2 Core (Android 10)"
+          files: ${{ steps.copyimg.outputs.file }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

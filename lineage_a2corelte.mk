@@ -23,8 +23,4 @@ PRODUCT_MANUFACTURER := samsung
 PRODUCT_RELEASE_NAME := a2corelte
 
 
-
-# Inherit from common tree
-
-
-
+-include device/samsung/a2corelte/pbrp_include.mk

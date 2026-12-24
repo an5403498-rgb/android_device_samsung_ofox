@@ -1,4 +1,4 @@
-name: Bangun PBRP dari Jantungnya
+name: Bangun PBRP Lengkap
 
 on:
   workflow_dispatch:
@@ -37,13 +37,16 @@ jobs:
           cd ~/pbrp
           repo sync -c -j2 --force-sync --no-clone-bundle --no-tags
           
-      - name: 🫀 AMBIL JANTUNG PBRP
+      - name: 🫀 PASANG JANTUNG PBRP LENGKAP
         run: |
           cd ~/pbrp
           
+          # Ganti bootable/recovery bawaan dengan milik PBRP
           rm -rf bootable/recovery
           git clone --depth=1 https://github.com/PitchBlackRecoveryProject/android_bootable_recovery.git bootable/recovery
           
+          # Clone vendor_pb (tema, ikon, fitur PBRP)
+          rm -rf vendor/pb
           git clone --depth=1 https://github.com/PitchBlackRecoveryProject/vendor_pb.git vendor/pb
           
       - name: Masukkan Device Tree
@@ -52,10 +55,16 @@ jobs:
           mkdir -p device/samsung
           git clone --depth=1 https://github.com/an5403498-rgb/android_device_samsung_ofox.git -b lineage-17.1 device/samsung/a2corelte
           
+      - name: ✅ AKTIFKAN KONFIGURASI PBRP DI SISTEM
+        run: |
+          cd ~/pbrp
+          echo "PB_BUILD := true" >> build/core/Makefile
+          
       - name: Mulai Build
         run: |
           cd ~/pbrp
           export ALLOW_MISSING_DEPENDENCIES=true
+          export PB_BUILD=true
           . build/envsetup.sh
           lunch lineage_a2corelte-eng
           mka recoveryimage

@@ -1,12 +1,12 @@
-name: Bangun PBRP Lengkap
+name: Bangun OrangeFox Ringan
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build
-    runs-on: ubuntu-latest
+    name: Build OFox
+    runs-on: ubuntu-20.04  # Pakai versi yang lebih tua & kompatibel
     
     steps:
       - name: Bersihkan ruang
@@ -15,63 +15,51 @@ jobs:
           
       - name: Siapkan alat
         run: |
-          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3 curl
-          sudo ln -sf /usr/bin/python3 /usr/bin/python
+          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3 python2 make gcc g++
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
           
-      - name: Setup Repo
-        run: |
-          mkdir -p ~/.local/bin
-          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/.local/bin/repo
-          chmod a+x ~/.local/bin/repo
-          echo "PATH=$HOME/.local/bin:$PATH" >> $GITHUB_ENV
+      - name: Ambil Device Tree kamu
+        uses: actions/checkout@v4
+        with:
+          ref: lineage-17.1
+          path: device/samsung/a2corelte
           
-      - name: Inisialisasi LineageOS 17.1
+      - name: Ambil sumber recovery minimal
         run: |
-          mkdir -p ~/pbrp && cd ~/pbrp
-          git config --global user.name "${{ github.actor }}"
-          git config --global user.email "user@example.com"
-          repo init --depth=1 -u https://github.com/LineageOS/android.git -b lineage-17.1
+          mkdir -p ~/ofox && cd ~/ofox
           
-      - name: Sinkronisasi
-        run: |
-          cd ~/pbrp
+          # Clone minimal manifest
+          git clone --depth=1 https://gitlab.com/OrangeFox/Manifest.git -b fox_8.1 .repo/manifests
+          
+          # Ambil alat repo
+          mkdir -p ~/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          export PATH=~/bin:$PATH
+          
+          # Sinkronisasi HANYA yang dibutuhkan
+          repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_8.1
           repo sync -c -j2 --force-sync --no-clone-bundle --no-tags
           
-      - name: 🫀 PASANG JANTUNG PBRP LENGKAP
+          # Pindahkan device tree kamu ke tempatnya
+          mv device/samsung/a2corelte device/samsung/
+          
+      - name: Mulai Bangun OrangeFox
         run: |
-          cd ~/pbrp
-          
-          # Ganti bootable/recovery bawaan dengan milik PBRP
-          rm -rf bootable/recovery
-          git clone --depth=1 https://github.com/PitchBlackRecoveryProject/android_bootable_recovery.git bootable/recovery
-          
-          # Clone vendor_pb (tema, ikon, fitur PBRP)
-          rm -rf vendor/pb
-          git clone --depth=1 https://github.com/PitchBlackRecoveryProject/vendor_pb.git vendor/pb
-          
-      - name: Masukkan Device Tree
-        run: |
-          cd ~/pbrp
-          mkdir -p device/samsung
-          git clone --depth=1 https://github.com/an5403498-rgb/android_device_samsung_ofox.git -b lineage-17.1 device/samsung/a2corelte
-          
-      - name: ✅ AKTIFKAN KONFIGURASI PBRP DI SISTEM
-        run: |
-          cd ~/pbrp
-          echo "PB_BUILD := true" >> build/core/Makefile
-          
-      - name: Mulai Build
-        run: |
-          cd ~/pbrp
+          cd ~/ofox
           export ALLOW_MISSING_DEPENDENCIES=true
-          export PB_BUILD=true
+          
+          # Masuk ke direktori build
           . build/envsetup.sh
-          lunch lineage_a2corelte-eng
+          lunch omni_a2corelte-eng
+          
+          # Mulai build
           mka recoveryimage
           
       - name: Upload Hasil
         uses: actions/upload-artifact@v4
+        if: success()
         with:
-          name: PBRP-a2corelte
-          path: ~/pbrp/out/target/product/a2corelte/recovery.img
+          name: OrangeFox-a2corelte
+          path: ~/ofox/out/target/product/a2corelte/recovery.img
           retention-days: 30

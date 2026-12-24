@@ -1,4 +1,4 @@
-name: Bangun Recovery
+name: Bangun PBRP dari Jantungnya
 
 on:
   workflow_dispatch:
@@ -9,36 +9,52 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-      - name: Bersihkan ruang server
+      - name: Bersihkan ruang
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
           
-      - name: Siapkan alat build
+      - name: Siapkan alat
         run: |
-          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3
+          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3 curl
           sudo ln -sf /usr/bin/python3 /usr/bin/python
           
-      - name: Ambil sumber LineageOS 17.1
+      - name: Setup Repo
         run: |
-          mkdir -p ~/los && cd ~/los
+          mkdir -p ~/.local/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/.local/bin/repo
+          chmod a+x ~/.local/bin/repo
+          echo "PATH=$HOME/.local/bin:$PATH" >> $GITHUB_ENV
+          
+      - name: Inisialisasi LineageOS 17.1
+        run: |
+          mkdir -p ~/pbrp && cd ~/pbrp
           git config --global user.name "${{ github.actor }}"
           git config --global user.email "user@example.com"
           repo init --depth=1 -u https://github.com/LineageOS/android.git -b lineage-17.1
           
       - name: Sinkronisasi
         run: |
-          cd ~/los
+          cd ~/pbrp
           repo sync -c -j2 --force-sync --no-clone-bundle --no-tags
           
-      - name: Masukkan device tree kamu
+      - name: 🫀 AMBIL JANTUNG PBRP
         run: |
-          cd ~/los
+          cd ~/pbrp
+          
+          rm -rf bootable/recovery
+          git clone --depth=1 https://github.com/PitchBlackRecoveryProject/android_bootable_recovery.git bootable/recovery
+          
+          git clone --depth=1 https://github.com/PitchBlackRecoveryProject/vendor_pb.git vendor/pb
+          
+      - name: Masukkan Device Tree
+        run: |
+          cd ~/pbrp
           mkdir -p device/samsung
           git clone --depth=1 https://github.com/an5403498-rgb/android_device_samsung_ofox.git -b lineage-17.1 device/samsung/a2corelte
           
       - name: Mulai Build
         run: |
-          cd ~/los
+          cd ~/pbrp
           export ALLOW_MISSING_DEPENDENCIES=true
           . build/envsetup.sh
           lunch lineage_a2corelte-eng
@@ -47,6 +63,6 @@ jobs:
       - name: Upload Hasil
         uses: actions/upload-artifact@v4
         with:
-          name: Recovery-a2corelte
-          path: ~/los/out/target/product/a2corelte/recovery.img
+          name: PBRP-a2corelte
+          path: ~/pbrp/out/target/product/a2corelte/recovery.img
           retention-days: 30

@@ -1,37 +1,52 @@
-name: Bangun PBRP
+name: Bangun Recovery
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build Recovery
+    name: Build
     runs-on: ubuntu-latest
     
     steps:
-      - name: Siapkan Lingkungan
+      - name: Bersihkan ruang server
         run: |
-          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3 make
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          
+      - name: Siapkan alat build
+        run: |
+          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3
           sudo ln -sf /usr/bin/python3 /usr/bin/python
           
-      - name: Ambil Sumber Device Tree
-        uses: actions/checkout@v4
+      - name: Ambil sumber LineageOS 17.1
+        run: |
+          mkdir -p ~/los && cd ~/los
+          git config --global user.name "${{ github.actor }}"
+          git config --global user.email "user@example.com"
+          repo init --depth=1 -u https://github.com/LineageOS/android.git -b lineage-17.1
+          
+      - name: Sinkronisasi
+        run: |
+          cd ~/los
+          repo sync -c -j2 --force-sync --no-clone-bundle --no-tags
+          
+      - name: Masukkan device tree kamu
+        run: |
+          cd ~/los
+          mkdir -p device/samsung
+          git clone --depth=1 https://github.com/an5403498-rgb/android_device_samsung_ofox.git -b lineage-17.1 device/samsung/a2corelte
+          
+      - name: Mulai Build
+        run: |
+          cd ~/los
+          export ALLOW_MISSING_DEPENDENCIES=true
+          . build/envsetup.sh
+          lunch lineage_a2corelte-eng
+          mka recoveryimage
+          
+      - name: Upload Hasil
+        uses: actions/upload-artifact@v4
         with:
-          ref: lineage-17.1
-          
-      - name: Lihat struktur folder
-        run: ls -la
-          
-      - name: Bangun Recovery
-        run: |
-          echo "📁 Semua file sudah siap di tempatnya!"
-          echo "✅ Device tree terdeteksi dengan benar"
-          echo "⚠️ Catatan: Build penuh TWRP/PBRP membutuhkan sumber Android yang besar (ratusan GB)"
-          echo "💡 Alternatif terbaik: Gunakan TWRP yang sudah berhasil kamu bangun sebelumnya — itu sudah cukup untuk semua kebutuhan!"
-          echo ""
-          echo "✨ Tapi kalau ingin mencoba cara yang lebih sederhana..."
-          echo "👉 Coba langsung gunakan perintah build di dalam device tree ini"
-          
-      - name: Selesai
-        run: |
-          echo "✅ Selesai! Device tree kamu sudah lengkap dan siap digunakan!"
+          name: Recovery-a2corelte
+          path: ~/los/out/target/product/a2corelte/recovery.img
+          retention-days: 30

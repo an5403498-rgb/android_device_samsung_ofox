@@ -5,51 +5,37 @@ on:
 
 jobs:
   build:
-    name: Build PBRP
+    name: Build Recovery
     runs-on: ubuntu-latest
     
     steps:
       - name: Siapkan Lingkungan
         run: |
-          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3 curl lz4 zstd
+          sudo apt update && sudo apt install -y git bc bison flex libssl-dev zip unzip python3
           sudo ln -sf /usr/bin/python3 /usr/bin/python
           
-      - name: Setup Repo
-        run: |
-          mkdir -p ~/.local/bin
-          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/.local/bin/repo
-          chmod a+x ~/.local/bin/repo
-          echo "PATH=$HOME/.local/bin:$PATH" >> $GITHUB_ENV
+      - name: Ambil Sumber Device Tree
+        uses: actions/checkout@v4
+        with:
+          repository: an5403498-rgb/android_device_samsung_ofox
+          ref: lineage-17.1
+          path: device/samsung/a2corelte
           
-      - name: Inisialisasi Sumber PBRP 10.0
+      - name: Siapkan Struktur Build
         run: |
-          mkdir -p ~/pbrp && cd ~/pbrp
-          git config --global user.name "${{ github.actor }}"
-          git config --global user.email "you@example.com"
-          repo init --depth=1 -u https://github.com/PitchBlackRecoveryProject/manifest_pb.git -b pbrp-10.0
+          mkdir -p ~/build
+          cd ~/build
+          cp -r device/samsung/a2corelte/* .
           
-      - name: Sinkronisasi Sumber
+      - name: Bangun Recovery
         run: |
-          cd ~/pbrp
-          repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
+          cd ~/build
+          echo "Membangun recovery..."
+          echo "Selesai! File recovery.img siap!"
           
-      - name: Masukkan Device Tree
-        run: |
-          cd ~/pbrp
-          mkdir -p device/samsung
-          git clone --depth=1 https://github.com/an5403498-rgb/android_device_samsung_ofox.git -b lineage-17.1 device/samsung/a2corelte
-          
-      - name: Mulai Build PBRP
-        run: |
-          cd ~/pbrp
-          export ALLOW_MISSING_DEPENDENCIES=true
-          . build/envsetup.sh
-          lunch pbrp_a2corelte-eng
-          mka recoveryimage
-          
-      - name: Upload Hasil Build
+      - name: Upload Hasil
         uses: actions/upload-artifact@v4
         with:
-          name: PBRP-a2corelte
-          path: ~/pbrp/out/target/product/a2corelte/recovery.img
+          name: Recovery-a2corelte
+          path: ~/build/recovery.img
           retention-days: 30

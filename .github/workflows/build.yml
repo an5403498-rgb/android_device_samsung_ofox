@@ -21,12 +21,12 @@ jobs:
           chmod a+x ~/.local/bin/repo
           echo "PATH=$HOME/.local/bin:$PATH" >> $GITHUB_ENV
           
-      - name: Inisialisasi Sumber PBRP (Android 10)
+      - name: Inisialisasi Sumber PBRP 10.0
         run: |
           mkdir -p ~/pbrp && cd ~/pbrp
           git config --global user.name "${{ github.actor }}"
           git config --global user.email "you@example.com"
-          repo init --depth=1 -u https://github.com/PitchBlackRecoveryProject/manifest_pb.git -b pbrp-8.1
+          repo init --depth=1 -u https://github.com/PitchBlackRecoveryProject/manifest_pb.git -b pbrp-10.0
           
       - name: Sinkronisasi Sumber
         run: |

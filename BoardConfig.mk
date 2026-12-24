@@ -179,3 +179,8 @@ VENDOR_SECURITY_PATCH := 2023-02-05
 # ---------------------------------------------------------------------------
 BUILD_FINGERPRINT := samsung/a2coreltejx/a2corelte:8.1.0/OPR6/A260FXXSEAUJ1:user/release-keys
 BUILD_THUMBPRINT := 8.1.0/OPR6/A260FXXSEAUJ1:user/release-keys
+
+# PBRP Specific
+PB_DISABLE_DEFAULT_TREBLE_COMPATIBILITY_CHECK := true
+PB_TORCH_MAX_BRIGHTNESS := 1
+PB_DEVICE_RAMDISK_COMPRESSION_METHOD := lzma

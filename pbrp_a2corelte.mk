@@ -8,7 +8,7 @@
 $(call inherit-product, vendor/pb/config/common.mk)
 
 # Inherit from a2corelte device
-$(call inherit-product, device/samsung/a2corelte/device.mk)
+#$(call inherit-product, device/samsung/a2corelte/device.mk)
 
 # Inherit PBRP
 $(call inherit-product, device/samsung/a2corelte/pbrp_include.mk)

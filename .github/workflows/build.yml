@@ -1,184 +1,102 @@
-name: Build PBRP A2Core
+name: Build PBRP Lite a2corelte
 
 on:
   workflow_dispatch:
     inputs:
-      pbrp_branch:
-        description: "PBRP manifest branch"
+      manifest_branch:
+        description: "PBRP Manifest Branch"
         required: true
-        default: "android-12.1"
-      device_repo:
-        description: "Device tree repo"
+        default: "android-10"
+      device_tree_url:
+        description: "Device Tree URL"
         required: true
-        default: "an5403498-rgb/android_device_samsung_ofox"
-      device_branch:
-        description: "Device tree branch"
+        default: "https://github.com/an5403498-rgb/android_device_samsung_ofox.git"
+      device_tree_branch:
+        description: "Device Tree Branch"
         required: true
         default: "lineage-17.1"
-      codename:
-        description: "Device codename"
+      device_path:
+        description: "Device Path"
+        required: true
+        default: "device/samsung/a2corelte"
+      device_name:
+        description: "Device Name"
         required: true
         default: "a2corelte"
-      lunch_target:
-        description: "Lunch target"
+      makefile:
+        description: "Makefile (tanpa .mk)"
         required: true
-        default: "pbrp_a2corelte-eng"
-      do_build:
-        description: "true = build, false = debug only"
+        default: "pbrp_a2corelte"
+      build_target:
+        description: "Build Target"
         required: true
-        default: "false"
+        default: "recovery"
 
 jobs:
   build:
-    name: Build PBRP
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-20.04
+    timeout-minutes: 360
 
     steps:
-      - name: Checkout DT
+      - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set Swap
+        uses: pierotofy/set-swap-space@master
         with:
-          path: dt
+          swap-size-gb: 16
 
-      - name: Free disk
-        uses: rokibhasansagar/slimhub_actions@main
-
-      - name: Install deps
+      - name: Install Deps
         run: |
           sudo apt update
-          sudo apt install -y \
-            git repo python3 python3-pip python3-setuptools \
-            build-essential bc bison flex curl wget \
-            libssl-dev libncurses5 libxml2 xsltproc \
-            zip unzip tar gzip cpio rsync jq
+          sudo apt install -y git repo python3 python3-pip \
+            build-essential bc bison flex curl wget zip unzip \
+            libssl-dev libgnutls28-dev
 
-      - name: Setup git
-        run: |
-          git config --global user.name "GitHub Actions"
-          git config --global user.email "actions@github.com"
-          git config --global color.ui false
-
-      - name: Sync PBRP
+      - name: Init PBRP
         run: |
           mkdir -p workspace
           cd workspace
+          repo init -u https://github.com/PitchBlackRecoveryProject/manifest.git \
+            -b ${{ github.event.inputs.manifest_branch }} --depth=1
+          repo sync -c -j$(nproc --all) --force-sync
 
-          repo init -u https://github.com/PitchBlackRecoveryProject/manifest_pb \
-            -b ${{ github.event.inputs.pbrp_branch }} \
-            --depth=1
-
-          repo sync -j$(nproc) --force-sync --no-tags --no-clone-bundle
-
-      - name: Place Device Tree
+      - name: Clone Device Tree
         run: |
           cd workspace
-          mkdir -p device/samsung/${{ github.event.inputs.codename }}
-
-          cp -a ../dt/. device/samsung/${{ github.event.inputs.codename }}/
-
-          echo "=== DT ==="
-          ls -la device/samsung/${{ github.event.inputs.codename }}
-
-          echo "=== system.prop ==="
-          ls -la device/samsung/${{ github.event.inputs.codename }}/system.prop
+          mkdir -p ${{ github.event.inputs.device_path }}
+          git clone ${{ github.event.inputs.device_tree_url }} \
+            -b ${{ github.event.inputs.device_tree_branch }} \
+            ${{ github.event.inputs.device_path }}
 
       - name: Clone Common Tree
         run: |
           cd workspace
           mkdir -p device/samsung
+          git clone https://github.com/foxtoyevski/android_device_samsung_universal7870-common.git \
+            -b lineage-17.1 device/samsung/universal7870-common || true
 
-          git clone --depth=1 \
-            https://github.com/foxtoyevski/android_device_samsung_universal7870-common.git \
-            -b lineage-17.1 \
-            device/samsung/universal7870-common || true
-
-          echo "=== Common ==="
-          ls -la device/samsung/universal7870-common || true
-
-      - name: Clone Devicesettings
+      - name: Debug Path
         run: |
           cd workspace
-          mkdir -p packages/resources
+          echo "PWD: $(pwd)"
+          find . -name system.prop
+          ls -la device/samsung/a2corelte/
+          ls -la device/samsung/a2corelte/system.prop
+          grep -RIn "TARGET_SYSTEM_PROP" device/samsung/a2corelte/ || true
 
-          git clone --depth=1 \
-            https://github.com/LineageOS/android_packages_resources_devicesettings.git \
-            -b lineage-17.1 \
-            packages/resources/devicesettings || true
-
-      - name: Check Fixes
+      - name: Build PBRP Lite
         run: |
           cd workspace
-          echo "=== Search apply-fixes ==="
-          find . -iname "*apply*fix*" -o -iname "*fixes*.sh" || true
-
-          echo "=== DT files ==="
-          find device/samsung/${{ github.event.inputs.codename }} -maxdepth 2 -type f | sort
-
-      - name: Debug Before Build
-        run: |
-          cd workspace
-
-          echo "=== PWD ==="
-          pwd
-
-          echo "=== ROOT ==="
-          ls -la
-
-          echo "=== DT ==="
-          ls -la device/samsung/${{ github.event.inputs.codename }}
-
-          echo "=== system.prop ==="
-          ls -la device/samsung/${{ github.event.inputs.codename }}/system.prop || true
-
-          echo "=== recovery.fstab ==="
-          ls -la device/samsung/${{ github.event.inputs.codename }}/recovery.fstab || true
-
-          echo "=== prebuilt ==="
-          ls -la device/samsung/${{ github.event.inputs.codename }}/prebuilt || true
-
-          echo "=== grep TARGET_SYSTEM_PROP ==="
-          grep -R "TARGET_SYSTEM_PROP" device/samsung/${{ github.event.inputs.codename }} || true
-
-          echo "=== grep lunch ==="
-          grep -R "pbrp_a2corelte" device/samsung/${{ github.event.inputs.codename }} || true
-
-          echo "=== vendor/pb ==="
-          ls -la vendor/pb || true
-
-          echo "=== out ==="
-          ls -la out || true
-
-      - name: Stop Debug
-        if: github.event.inputs.do_build == 'false'
-        run: |
-          echo "Debug only selesai. Belum build!"
-          exit 0
-
-      - name: Build PBRP
-        if: github.event.inputs.do_build == 'true'
-        run: |
-          cd workspace
-
           source build/envsetup.sh
-
-          lunch ${{ github.event.inputs.lunch_target }}
-
-          mka pbrp
-
-      - name: Find Artifacts
-        if: github.event.inputs.do_build == 'true'
-        run: |
-          cd workspace
-
-          echo "=== Find images ==="
-          find out -type f \( -name "*.img" -o -name "*pbrp*" -o -name "*recovery*" \) || true
+          lunch ${{ github.event.inputs.makefile }}-eng
+          make -j$(nproc --all) recoveryimage
 
       - name: Upload Artifact
-        if: github.event.inputs.do_build == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: PBRP-a2corelte
+          name: PBRP-Lite-${{ github.event.inputs.device_name }}
           path: |
-            workspace/out/target/product/${{ github.event.inputs.codename }}/*.img
-            workspace/out/target/product/${{ github.event.inputs.codename }}/*.zip
-          if-no-files-found: warn
-          retention-days: 30
+            workspace/out/target/product/${{ github.event.inputs.device_name }}/*.img
+            workspace/out/target/product/${{ github.event.inputs.device_name }}/*.zip
+

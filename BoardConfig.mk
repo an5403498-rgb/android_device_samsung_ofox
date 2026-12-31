@@ -118,7 +118,7 @@ TARGET_RECOVERY_FSTAB := device/samsung/a2corelte/recovery.fstab
 TARGET_RECOVERY_PIXEL_FORMAT := "ABGR_8888"
 
 # System property file (system.prop in this directory is picked up automatically)
-TARGET_SYSTEM_PROP := device/samsung/ofox/system.prop
+TARGET_SYSTEM_PROP := device/samsung/a2corelte/system.prop
 
 # SEPolicy: A9'dan aktarilan cihaz kurallari + vendor tarafi
 # A10'da vendor sepolicy dizinleri BOARD_SEPOLICY_DIRS icinde tanimlanir;

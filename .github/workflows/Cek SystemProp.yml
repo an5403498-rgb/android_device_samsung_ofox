@@ -1,0 +1,57 @@
+name: Cek SystemProp
+
+on:
+  workflow_dispatch:
+    inputs:
+      dt_url:
+        description: 'DT URL'
+        required: true
+        default: 'https://github.com/an5403498-rgb/android_device_samsung_ofox.git'
+      dt_branch:
+        description: 'DT Branch'
+        required: true
+        default: 'lineage-17.1'
+      device_path:
+        description: 'Device Path'
+        required: true
+        default: 'device/samsung/a2corelte'
+
+jobs:
+  cek:
+    runs-on: ubuntu-20.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Clone DT
+        run: |
+          mkdir -p ${GITHUB_WORKSPACE}/${{ github.event.inputs.device_path }}
+          git clone -b ${{ github.event.inputs.dt_branch }} ${{ github.event.inputs.dt_url }} ${GITHUB_WORKSPACE}/${{ github.event.inputs.device_path }}
+
+      - name: Cek SystemProp
+        run: |
+          cd ${GITHUB_WORKSPACE}
+          echo "========== PWD =========="
+          pwd
+
+          echo "========== LS DEVICE =========="
+          ls -la ${{ github.event.inputs.device_path }}
+
+          echo "========== FIND system.prop =========="
+          find . -name system.prop
+
+          echo "========== CEK FILE =========="
+          if [ -f "${{ github.event.inputs.device_path }}/system.prop" ]; then
+            echo "✅ ADA"
+            ls -la "${{ github.event.inputs.device_path }}/system.prop"
+            file "${{ github.event.inputs.device_path }}/system.prop"
+            echo "---------- ISI ----------"
+            cat "${{ github.event.inputs.device_path }}/system.prop"
+          else
+            echo "❌ TIDAK ADA"
+          fi
+
+          echo "========== GREP =========="
+          grep -RIn "TARGET_SYSTEM_PROP\|system.prop" ${{ github.event.inputs.device_path }} || true
+
+          echo "========== SELESAI =========="

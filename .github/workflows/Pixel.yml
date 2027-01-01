@@ -1,0 +1,233 @@
+name: Build Pixel Experience a2corelte
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_url:
+        description: "PE Manifest URL"
+        required: true
+        default: "https://github.com/PixelExperience/manifest"
+
+      manifest_branch:
+        description: "PE Branch (ten = A10 Vanilla)"
+        required: true
+        default: "ten"
+
+      device_tree_url:
+        description: "Device Tree URL"
+        required: true
+        default: "https://github.com/an5403498-rgb/android_device_samsung_ofox.git"
+
+      device_tree_branch:
+        description: "Device Tree Branch"
+        required: true
+        default: "lineage-17.1"
+
+      device_path:
+        description: "Device Path"
+        required: true
+        default: "device/samsung/a2corelte"
+
+      common_tree_url:
+        description: "Common Tree URL"
+        required: true
+        default: "https://github.com/foxtoyevski/android_device_samsung_universal7870-common.git"
+
+      common_tree_branch:
+        description: "Common Tree Branch"
+        required: true
+        default: "lineage-17.1"
+
+      common_path:
+        description: "Common Path"
+        required: true
+        default: "device/samsung/universal7870-common"
+
+      vendor_tree_url:
+        description: "Vendor Tree URL (kosong kalau tidak ada)"
+        required: false
+        default: ""
+
+      vendor_tree_branch:
+        description: "Vendor Tree Branch"
+        required: false
+        default: "lineage-17.1"
+
+      vendor_path:
+        description: "Vendor Path"
+        required: false
+        default: "vendor/samsung/a2corelte"
+
+      device_name:
+        description: "Device Name"
+        required: true
+        default: "a2corelte"
+
+      lunch_name:
+        description: "Lunch Name"
+        required: true
+        default: "aosp_a2corelte"
+
+      build_variant:
+        description: "Build Variant"
+        required: true
+        default: "userdebug"
+
+      build_target:
+        description: "Build Target"
+        required: true
+        default: "bacon"
+
+jobs:
+  build:
+    runs-on: ubuntu-20.04
+    timeout-minutes: 720
+
+    steps:
+      - name: Checkout Workflow Repo
+        uses: actions/checkout@v4
+
+      - name: Display Run Parameters
+        run: |
+          echo "========== RUN PARAMETERS =========="
+          echo "Manifest URL: ${{ github.event.inputs.manifest_url }}"
+          echo "Manifest Branch: ${{ github.event.inputs.manifest_branch }}"
+          echo "DT URL: ${{ github.event.inputs.device_tree_url }}"
+          echo "DT Branch: ${{ github.event.inputs.device_tree_branch }}"
+          echo "Device Path: ${{ github.event.inputs.device_path }}"
+          echo "Common URL: ${{ github.event.inputs.common_tree_url }}"
+          echo "Common Branch: ${{ github.event.inputs.common_tree_branch }}"
+          echo "Common Path: ${{ github.event.inputs.common_path }}"
+          echo "Vendor URL: ${{ github.event.inputs.vendor_tree_url }}"
+          echo "Vendor Path: ${{ github.event.inputs.vendor_path }}"
+          echo "Device Name: ${{ github.event.inputs.device_name }}"
+          echo "Lunch Name: ${{ github.event.inputs.lunch_name }}"
+          echo "Variant: ${{ github.event.inputs.build_variant }}"
+          echo "Target: ${{ github.event.inputs.build_target }}"
+          echo "===================================="
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 16
+
+      - name: Install Dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y git repo python3 python-is-python3 \
+            build-essential bc bison flex curl wget zip unzip \
+            libssl-dev libgnutls28-dev libncurses5-dev \
+            libxml2-utils xsltproc ccache git-lfs rsync
+          git lfs install
+
+      - name: Configure Git
+        run: |
+          git config --global user.name "an5403498-rgb"
+          git config --global user.email "an5403498-rgb@users.noreply.github.com"
+          git config --global --add safe.directory "*"
+
+      - name: Install Repo
+        run: |
+          mkdir -p ~/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod +x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Initialize Repo
+        run: |
+          mkdir -p workspace
+          cd workspace
+          repo init -u ${{ github.event.inputs.manifest_url }} \
+            -b ${{ github.event.inputs.manifest_branch }} \
+            --git-lfs \
+            --depth=1
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
+      - name: Clone Device Tree
+        run: |
+          cd workspace
+          mkdir -p ${{ github.event.inputs.device_path }}
+          git clone ${{ github.event.inputs.device_tree_url }} \
+            -b ${{ github.event.inputs.device_tree_branch }} \
+            ${{ github.event.inputs.device_path }}
+
+      - name: Clone Common Tree
+        run: |
+          cd workspace
+          mkdir -p ${{ github.event.inputs.common_path }}
+          git clone ${{ github.event.inputs.common_tree_url }} \
+            -b ${{ github.event.inputs.common_tree_branch }} \
+            ${{ github.event.inputs.common_path }} || true
+
+      - name: Clone Vendor Tree
+        if: ${{ github.event.inputs.vendor_tree_url != '' }}
+        run: |
+          cd workspace
+          mkdir -p ${{ github.event.inputs.vendor_path }}
+          git clone ${{ github.event.inputs.vendor_tree_url }} \
+            -b ${{ github.event.inputs.vendor_tree_branch }} \
+            ${{ github.event.inputs.vendor_path }} || true
+
+      - name: Cek Device Tree
+        run: |
+          cd workspace
+
+          echo "========== PWD =========="
+          pwd
+
+          echo "========== FIND system.prop =========="
+          find . -name system.prop
+
+          echo "========== LS DEVICE PATH =========="
+          ls -la ${{ github.event.inputs.device_path }}
+
+          echo "========== CEK system.prop =========="
+          if [ -f "${{ github.event.inputs.device_path }}/system.prop" ]; then
+            echo "✅ system.prop ADA"
+            ls -la "${{ github.event.inputs.device_path }}/system.prop"
+            echo "---------- ISI system.prop ----------"
+            cat "${{ github.event.inputs.device_path }}/system.prop"
+          else
+            echo "❌ system.prop TIDAK ADA!"
+          fi
+
+          echo "========== GREP TARGET_SYSTEM_PROP =========="
+          grep -RIn "TARGET_SYSTEM_PROP" ${{ github.event.inputs.device_path }} || true
+
+          echo "========== GREP system.prop =========="
+          grep -RIn "system.prop" ${{ github.event.inputs.device_path }} || true
+
+          echo "========== AndroidProducts.mk =========="
+          cat ${{ github.event.inputs.device_path }}/AndroidProducts.mk || true
+
+          echo "========== ALL MK =========="
+          find ${{ github.event.inputs.device_path }} -maxdepth 1 -type f -name "*.mk" -exec echo "--- {} ---" \; -exec cat {} \;
+
+          echo "========== LS COMMON =========="
+          ls -la ${{ github.event.inputs.common_path }} || true
+
+          echo "========== LS VENDOR =========="
+          ls -la ${{ github.event.inputs.vendor_path }} || true
+
+          echo "========== SELESAI CEK =========="
+
+      - name: Clean Old Out
+        run: |
+          cd workspace
+          rm -rf out
+
+      - name: Build Pixel Experience
+        run: |
+          cd workspace
+          source build/envsetup.sh
+          breakfast ${{ github.event.inputs.device_name }} || true
+          lunch ${{ github.event.inputs.lunch_name }}-${{ github.event.inputs.build_variant }}
+          mka ${{ github.event.inputs.build_target }}
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: PE-${{ github.event.inputs.device_name }}
+          path: |
+            workspace/out/target/product/${{ github.event.inputs.device_name }}/*.zip
+            workspace/out/target/product/${{ github.event.inputs.device_name }}/*.img

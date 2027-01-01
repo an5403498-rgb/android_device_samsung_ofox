@@ -1,7 +1,79 @@
-- name: Debug DT
-  run: |
-    pwd
-    find . -name system.prop
-    ls -la device/samsung/a2corelte/
-    ls -la device/samsung/a2corelte/system.prop
-    grep -RIn "TARGET_SYSTEM_PROP" device/samsung/a2corelte/
+name: Build PBRP Lite a2corelte
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_branch:
+        description: "PBRP Manifest Branch"
+        required: true
+        default: "android-10"
+      device_tree_url:
+        description: "Device Tree URL"
+        required: true
+        default: "https://github.com/an5403498-rgb/android_device_samsung_ofox.git"
+      device_tree_branch:
+        description: "Device Tree Branch"
+        required: true
+        default: "lineage-17.1"
+      device_path:
+        description: "Device Path"
+        required: true
+        default: "device/samsung/a2corelte"
+      device_name:
+        description: "Device Name"
+        required: true
+        default: "a2corelte"
+      makefile:
+        description: "Makefile (tanpa .mk)"
+        required: true
+        default: "pbrp_a2corelte"
+      build_target:
+        description: "Build Target"
+        required: true
+        default: "recovery"
+
+jobs:
+  build:
+    runs-on: ubuntu-20.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set Swap
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 16
+
+      - name: Install Deps
+        run: |
+          sudo apt update
+          sudo apt install -y git repo python3 python3-pip \
+            build-essential bc bison flex curl wget zip unzip \
+            libssl-dev libgnutls28-dev
+
+      - name: Init PBRP
+        run: |
+          mkdir -p workspace
+          cd workspace
+          repo init -u https://github.com/PitchBlackRecoveryProject/manifest.git \
+            -b ${{ github.event.inputs.manifest_branch }} --depth=1
+          repo sync -c -j$(nproc --all) --force-sync
+
+      - name: Clone Device Tree
+        run: |
+          cd workspace
+          mkdir -p ${{ github.event.inputs.device_path }}
+          git clone ${{ github.event.inputs.device_tree_url }} \
+            -b ${{ github.event.inputs.device_tree_branch }} \
+            ${{ github.event.inputs.device_path }}
+
+      - name: Debug DT
+        run: |
+          pwd
+          find . -name system.prop
+          ls -la device/samsung/a2corelte/
+          ls -la device/samsung/a2corelte/system.prop
+          grep -RIn "TARGET_SYSTEM_PROP" device/samsung/a2corelte/
+

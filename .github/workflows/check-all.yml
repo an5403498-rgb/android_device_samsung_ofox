@@ -1,3 +1,79 @@
+name: Cek Device Tree
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_tree_url:
+        description: "Device Tree URL"
+        required: true
+        default: "https://github.com/an5403498-rgb/android_device_samsung_ofox.git"
+
+      device_tree_branch:
+        description: "Device Tree Branch"
+        required: true
+        default: "lineage-17.1"
+
+      device_path:
+        description: "Device Path"
+        required: true
+        default: "device/samsung/a2corelte"
+
+      common_tree_url:
+        description: "Common Tree URL"
+        required: true
+        default: "https://github.com/foxtoyevski/android_device_samsung_universal7870-common.git"
+
+      common_tree_branch:
+        description: "Common Tree Branch"
+        required: true
+        default: "lineage-17.1"
+
+      common_path:
+        description: "Common Path"
+        required: true
+        default: "device/samsung/universal7870-common"
+
+jobs:
+  cek:
+    runs-on: ubuntu-20.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Display Parameters
+        run: |
+          echo "DT URL: ${{ github.event.inputs.device_tree_url }}"
+          echo "DT Branch: ${{ github.event.inputs.device_tree_branch }}"
+          echo "Device Path: ${{ github.event.inputs.device_path }}"
+          echo "Common URL: ${{ github.event.inputs.common_tree_url }}"
+          echo "Common Branch: ${{ github.event.inputs.common_tree_branch }}"
+          echo "Common Path: ${{ github.event.inputs.common_path }}"
+
+      - name: Configure Git
+        run: |
+          git config --global user.name "an5403498-rgb"
+          git config --global user.email "an5403498-rgb@users.noreply.github.com"
+          git config --global --add safe.directory "*"
+
+      - name: Clone Device Tree
+        run: |
+          mkdir -p workspace
+          cd workspace
+          mkdir -p ${{ github.event.inputs.device_path }}
+          git clone ${{ github.event.inputs.device_tree_url }} \
+            -b ${{ github.event.inputs.device_tree_branch }} \
+            ${{ github.event.inputs.device_path }}
+
+      - name: Clone Common Tree
+        run: |
+          cd workspace
+          mkdir -p ${{ github.event.inputs.common_path }}
+          git clone ${{ github.event.inputs.common_tree_url }} \
+            -b ${{ github.event.inputs.common_tree_branch }} \
+            ${{ github.event.inputs.common_path }} || true
+
       - name: Cek Device Tree
         run: |
           cd workspace
@@ -9,28 +85,28 @@
           find . -name system.prop
 
           echo "========== LS DEVICE PATH =========="
-          ls -la device/samsung/a2corelte
+          ls -la ${{ github.event.inputs.device_path }}
 
           echo "========== CEK system.prop =========="
-          if [ -f device/samsung/a2corelte/system.prop ]; then
-            echo "system.prop ADA"
-            ls -la device/samsung/a2corelte/system.prop
+          if [ -f "${{ github.event.inputs.device_path }}/system.prop" ]; then
+            echo "✅ system.prop ADA"
+            ls -la "${{ github.event.inputs.device_path }}/system.prop"
             echo "---------- ISI system.prop ----------"
-            cat device/samsung/a2corelte/system.prop
+            cat "${{ github.event.inputs.device_path }}/system.prop"
           else
-            echo "system.prop TIDAK ADA!"
+            echo "❌ system.prop TIDAK ADA!"
           fi
 
           echo "========== GREP TARGET_SYSTEM_PROP =========="
-          grep -RIn "TARGET_SYSTEM_PROP" device/samsung/a2corelte || true
+          grep -RIn "TARGET_SYSTEM_PROP" ${{ github.event.inputs.device_path }} || true
 
           echo "========== GREP system.prop =========="
-          grep -RIn "system.prop" device/samsung/a2corelte || true
+          grep -RIn "system.prop" ${{ github.event.inputs.device_path }} || true
 
           echo "========== AndroidProducts.mk =========="
-          cat device/samsung/a2corelte/AndroidProducts.mk || true
+          cat ${{ github.event.inputs.device_path }}/AndroidProducts.mk || true
 
           echo "========== LS COMMON TREE =========="
-          ls -la device/samsung/universal7870-common || true
+          ls -la ${{ github.event.inputs.common_path }} || true
 
           echo "========== SELESAI CEK =========="

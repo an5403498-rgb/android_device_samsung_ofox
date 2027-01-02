@@ -68,6 +68,8 @@ jobs:
 
       - name: Swap 24GB
         run: |
+          sudo swapoff -a || true
+          sudo rm -f /swapfile
           sudo fallocate -l 24G /swapfile
           sudo chmod 600 /swapfile
           sudo mkswap /swapfile
@@ -86,9 +88,20 @@ jobs:
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
 
-      - name: Init Repo
+      - name: Prepare Workspace
         run: |
           mkdir -p "$WORKSPACE"
+          cd "$WORKSPACE"
+          pwd
+          ls -la
+
+      - name: Check Manifest Refs
+        run: |
+          cd "$WORKSPACE"
+          git ls-remote "${{ inputs.MANIFEST_URL }}" | grep "refs/heads/${{ inputs.MANIFEST_BRANCH }}" || true
+
+      - name: Init Repo
+        run: |
           cd "$WORKSPACE"
           repo init -u "${{ inputs.MANIFEST_URL }}" -b "${{ inputs.MANIFEST_BRANCH }}" -g all --no-clone-bundle
 
@@ -101,56 +114,100 @@ jobs:
         run: |
           cd "$WORKSPACE"
           mkdir -p "${{ inputs.DEVICE_PATH }}"
-          git clone "https://github.com/${{ inputs.DT_REPO }}.git" "${{ inputs.DEVICE_PATH }}"
+
+          if [ -d "${{ inputs.DEVICE_PATH }}/.git" ]; then
+            echo "DT sudah ada"
+          else
+            git clone "https://github.com/${{ inputs.DT_REPO }}.git" "${{ inputs.DEVICE_PATH }}"
+          fi
+
           cd "${{ inputs.DEVICE_PATH }}"
           git checkout "${{ inputs.DT_BRANCH }}" || true
+          git pull || true
+          ls -la
 
       - name: Clone Kernel
         if: inputs.KERNEL_REPO != ''
         run: |
           cd "$WORKSPACE"
           mkdir -p kernel/samsung/a2corelte
-          git clone "https://github.com/${{ inputs.KERNEL_REPO }}.git" kernel/samsung/a2corelte
+
+          if [ ! -d kernel/samsung/a2corelte/.git ]; then
+            git clone "https://github.com/${{ inputs.KERNEL_REPO }}.git" kernel/samsung/a2corelte
+          fi
 
       - name: Clone Vendor
         if: inputs.VENDOR_REPO != ''
         run: |
           cd "$WORKSPACE"
           mkdir -p vendor/samsung/a2corelte
-          git clone "https://github.com/${{ inputs.VENDOR_REPO }}.git" vendor/samsung/a2corelte
+
+          if [ ! -d vendor/samsung/a2corelte/.git ]; then
+            git clone "https://github.com/${{ inputs.VENDOR_REPO }}.git" vendor/samsung/a2corelte
+          fi
 
       - name: Deep Inspect
         if: always()
         run: |
-          cd "$WORKSPACE"
+          mkdir -p "$WORKSPACE"
+          cd "$WORKSPACE" || exit 1
+
+          echo "=== PWD ==="
+          pwd
+
+          echo "=== WORKSPACE ==="
+          ls -la
+
+          echo "=== DT ROOT ==="
+          ls -la "${{ inputs.DEVICE_PATH }}" || true
+
           echo "=== DT TREE ==="
-          find "${{ inputs.DEVICE_PATH }}" -maxdepth 3 -type f | head -200
+          find "${{ inputs.DEVICE_PATH }}" -maxdepth 3 -type f | head -300
 
           echo "=== AndroidProducts ==="
-          find "${{ inputs.DEVICE_PATH }}" -type f -name "AndroidProducts.mk" -exec cat {} \;
+          cat "${{ inputs.DEVICE_PATH }}/AndroidProducts.mk" || true
 
-          echo "=== All MK ==="
+          echo "=== LINEAGE MK ==="
+          cat "${{ inputs.DEVICE_PATH }}/lineage_a2corelte.mk" || true
+
+          echo "=== NUSANTARA MK ==="
+          cat "${{ inputs.DEVICE_PATH }}/nusantara_a2corelte.mk" || true
+
+          echo "=== BOARDCONFIG ==="
+          cat "${{ inputs.DEVICE_PATH }}/BoardConfig.mk" || true
+
+          echo "=== DEVICE MK HEAD ==="
+          head -120 "${{ inputs.DEVICE_PATH }}/device.mk" || true
+
+          echo "=== ALL MK ==="
           find "${{ inputs.DEVICE_PATH }}" -type f -name "*.mk" | while read f; do
             echo "--- $f ---"
             cat "$f"
           done
 
-          echo "=== Grep ==="
-          grep -RIn "a2corelte\|nusantara\|lineage" "${{ inputs.DEVICE_PATH }}" || true
+          echo "=== GREP ==="
+          grep -RIn "a2corelte\|nusantara\|lineage\|vendor/lineage\|common_full_phone" "${{ inputs.DEVICE_PATH }}" || true
 
-          echo "=== Nusantara devices ==="
+          echo "=== NUSANTARA DEVICES ==="
           find device -maxdepth 4 -iname "*a2core*" || true
           ls -la device/nusantara || true
 
       - name: Build ROM
+        if: success()
         run: |
-          cd "$WORKSPACE"
+          cd "$WORKSPACE" || exit 1
+
+          if [ ! -f build/envsetup.sh ]; then
+            echo "build/envsetup.sh TIDAK ADA!"
+            exit 1
+          fi
+
           source build/envsetup.sh
 
-          echo "=== Lunch ==="
+          echo "=== LUNCH ==="
           lunch "${{ inputs.LUNCH_TARGET }}"
 
-          echo "=== Start Build ==="
+          echo "=== START BUILD ==="
           mka "${{ inputs.BUILD_TARGET }}" -j2
 
       - name: Upload Artifact

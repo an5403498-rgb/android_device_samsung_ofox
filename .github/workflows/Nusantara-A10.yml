@@ -43,18 +43,6 @@ on:
         description: 'Common Branch'
         required: true
         default: 'lineage-17.1'
-      DEVICESETTINGS_REPO:
-        description: 'DeviceSettings Repo'
-        required: true
-        default: 'LineageOS/android_packages_resources_devicesettings'
-      DEVICESETTINGS_PATH:
-        description: 'DeviceSettings Path'
-        required: true
-        default: 'packages/resources/devicesettings'
-      DEVICESETTINGS_BRANCH:
-        description: 'DeviceSettings Branch'
-        required: true
-        default: 'lineage-17.1'
 
 env:
   WORKSPACE: /home/runner/work/nusantara/nusantara
@@ -65,13 +53,6 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Checkout DT
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ inputs.DT_REPO }}
-          ref: ${{ inputs.DT_BRANCH }}
-          path: dt
-
       - name: Free Disk
         run: |
           sudo rm -rf /usr/share/dotnet
@@ -131,46 +112,45 @@ jobs:
           cd "$WORKSPACE"
           mkdir -p .repo/local_manifests
 
-          cat > .repo/local_manifests/a2corelte.xml <<EOF
+          cat > .repo/local_manifests/a2corelte.xml <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
-            <project name="${{ inputs.DT_REPO }}"
-                     path="${{ inputs.DEVICE_PATH }}"
+            <project name="an5403498-rgb/android_device_samsung_ofox"
+                     path="device/samsung/a2corelte"
                      remote="github"
-                     revision="${{ inputs.DT_BRANCH }}" />
+                     revision="lineage-17.1" />
 
-            <project name="${{ inputs.COMMON_REPO }}"
-                     path="${{ inputs.COMMON_PATH }}"
+            <project name="foxtoyevski/android_device_samsung_universal7870-common"
+                     path="device/samsung/universal7870-common"
                      remote="github"
-                     revision="${{ inputs.COMMON_BRANCH }}" />
-
-            <project name="${{ inputs.DEVICESETTINGS_REPO }}"
-                     path="${{ inputs.DEVICESETTINGS_PATH }}"
-                     remote="github"
-                     revision="${{ inputs.DEVICESETTINGS_BRANCH }}" />
+                     revision="lineage-17.1" />
           </manifest>
           EOF
 
           echo "=== LOCAL MANIFEST ==="
           cat .repo/local_manifests/a2corelte.xml
 
+          echo "=== CHECK DEVICESETTINGS IN MAIN MANIFEST ==="
+          grep -RIn "devicesettings" .repo/manifests/ || true
+
       - name: Re-Sync With Local Manifest
         run: |
           cd "$WORKSPACE"
           repo sync -c --force-sync --no-tags --no-clone-bundle -j2
 
-      - name: Force Verify DT
+      - name: Verify DT
+        if: always()
         run: |
-          cd "$WORKSPACE"
+          cd "$WORKSPACE" || exit 1
 
-          echo "=== DT EXISTS ==="
+          echo "=== DT ==="
           ls -la "${{ inputs.DEVICE_PATH }}" || true
 
-          echo "=== COMMON EXISTS ==="
+          echo "=== COMMON ==="
           ls -la "${{ inputs.COMMON_PATH }}" || true
 
-          echo "=== DEVICESETTINGS EXISTS ==="
-          ls -la "${{ inputs.DEVICESETTINGS_PATH }}" || true
+          echo "=== DEVICESETTINGS ==="
+          ls -la packages/resources/devicesettings || true
 
           echo "=== ANDROID PRODUCTS ==="
           cat "${{ inputs.DEVICE_PATH }}/AndroidProducts.mk" || true
@@ -181,7 +161,7 @@ jobs:
           echo "=== CHECK BAD LINEAGE ==="
           grep -RIn "vendor/lineage/config/common_full_phone.mk" "${{ inputs.DEVICE_PATH }}" || true
 
-          echo "=== CHECK NUSANTARA DEVICES ==="
+          echo "=== FIND A2CORE ==="
           find . -maxdepth 5 -iname "*a2core*" || true
 
       - name: Deep Inspect

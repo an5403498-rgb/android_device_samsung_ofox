@@ -1,15 +1,11 @@
 #
-# Nusantara Project for Samsung A2 Core
+# Nusantara Project for a2corelte
 #
 
-$(call inherit-product, $(SRC_TARGET_DIR)/product/aosp_base_telephony.mk)
-$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 
-# Kalau ada device.mk
-$(call inherit-product, device/samsung/a2corelte/device.mk)
-
-# Kalau ada vendor
-# $(call inherit-product, vendor/samsung/a2corelte/a2corelte-vendor.mk)
+# Pakai device.mk yang sudah ada
+$(call inherit-product, $(LOCAL_PATH)/device.mk)
 
 PRODUCT_NAME := nusantara_a2corelte
 PRODUCT_DEVICE := a2corelte

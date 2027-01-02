@@ -1,4 +1,4 @@
-name: Nusantara A10 Full
+name: Nusantara A10 Fix
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
         required: true
         default: 'https://github.com/NusantaraProject-ROM/android_manifest.git'
       MANIFEST_BRANCH:
-        description: 'Manifest Branch (isi: 10)'
+        description: 'Manifest Branch'
         required: true
         default: '10'
       MANIFEST_FILE:
@@ -73,6 +73,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Free Disk
+        run: |
+          echo "=== Before ==="
+          df -h
+
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /usr/local/.ghcup || true
+          sudo apt-get clean
+          sudo apt-get autoremove -y || true
+          sudo docker system prune -af || true
+
+          echo "=== After ==="
+          df -h
+
       - name: Swap 24GB
         uses: pierotofy/set-swap-space@master
         with:
@@ -105,8 +123,6 @@ jobs:
           echo "=== Manifest Files ==="
           ls -la manifest_check || true
           find manifest_check -maxdepth 2 -type f -name "*.xml" || true
-
-          echo "=== README ==="
           cat manifest_check/README.md || true
 
       - name: Init Repo
@@ -123,10 +139,20 @@ jobs:
           ls -la .repo/manifests
           cat ".repo/manifests/${{ inputs.MANIFEST_FILE }}" || true
 
+          df -h
+
       - name: Sync Repo
         run: |
           cd "$WORKSPACE"
-          repo sync -c --force-sync --no-tags -j4
+
+          echo "=== Start Sync ==="
+          df -h
+
+          repo sync -c --force-sync --no-tags --no-clone-bundle -j2
+
+          echo "=== End Sync ==="
+          df -h
+          du -sh . || true
 
       - name: Clone Device Tree
         if: inputs.DEVICE_TREE != ''
@@ -157,7 +183,10 @@ jobs:
         run: |
           cd "$WORKSPACE"
 
-          echo "=== ROOT ==="
+          echo "=== Disk ==="
+          df -h
+
+          echo "=== Root ==="
           ls -la
 
           echo "=== DT ==="
@@ -171,7 +200,7 @@ jobs:
           find "${{ inputs.DEVICE_PATH }}" -maxdepth 2 -type f \
             -name "BoardConfig.mk" -exec cat {} \; || true
 
-          echo "=== Grep Nusantara ==="
+          echo "=== Grep ==="
           grep -RIn "nusantara\|NUSANTARA\|a2corelte" \
             "${{ inputs.DEVICE_PATH }}" || true
 
@@ -181,7 +210,9 @@ jobs:
           cd "$WORKSPACE"
           source build/envsetup.sh
           lunch "${{ inputs.LUNCH_TARGET }}"
-          mka "${{ inputs.BUILD_TARGET }}" -j4
+          mka "${{ inputs.BUILD_TARGET }}" -j2
+
+          df -h
 
       - name: Upload Artifacts
         if: success()

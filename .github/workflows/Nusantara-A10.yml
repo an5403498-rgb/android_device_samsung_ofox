@@ -1,0 +1,194 @@
+name: Nusantara A10 Full
+
+on:
+  workflow_dispatch:
+    inputs:
+      MANIFEST_URL:
+        description: 'Manifest URL'
+        required: true
+        default: 'https://github.com/NusantaraProject-ROM/android_manifest.git'
+      MANIFEST_BRANCH:
+        description: 'Manifest Branch (isi: 10)'
+        required: true
+        default: '10'
+      MANIFEST_FILE:
+        description: 'Manifest XML'
+        required: true
+        default: 'default.xml'
+      DEVICE_TREE:
+        description: 'DT URL'
+        required: true
+        default: ''
+      DEVICE_TREE_BRANCH:
+        description: 'DT Branch'
+        required: true
+        default: ''
+      DEVICE_PATH:
+        description: 'Device Path'
+        required: true
+        default: 'device/samsung/a2corelte'
+      KERNEL_TREE:
+        description: 'Kernel URL (opsional)'
+        required: false
+        default: ''
+      KERNEL_BRANCH:
+        description: 'Kernel Branch'
+        required: false
+        default: ''
+      KERNEL_PATH:
+        description: 'Kernel Path'
+        required: false
+        default: 'kernel/samsung/a2corelte'
+      VENDOR_TREE:
+        description: 'Vendor URL (opsional)'
+        required: false
+        default: ''
+      VENDOR_BRANCH:
+        description: 'Vendor Branch'
+        required: false
+        default: ''
+      VENDOR_PATH:
+        description: 'Vendor Path'
+        required: false
+        default: 'vendor/samsung/a2corelte'
+      LUNCH_TARGET:
+        description: 'Lunch Target'
+        required: true
+        default: 'nusantara_a2corelte-userdebug'
+      BUILD_TARGET:
+        description: 'Build Target'
+        required: true
+        default: 'otapackage'
+
+jobs:
+  build:
+    name: Build Nusantara A10
+    runs-on: ubuntu-22.04
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      WORKSPACE: ${{ github.workspace }}/nusantara
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Swap 24GB
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 24
+
+      - name: Install Deps
+        run: |
+          sudo apt update
+          sudo apt install -y --no-install-recommends \
+            git repo gnupg flex bison gperf build-essential \
+            zip curl zlib1g-dev gcc-multilib g++-multilib \
+            libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev \
+            libx11-dev lib32z1-dev ccache libgl1-mesa-dev \
+            libxml2-utils xsltproc unzip lz4 rsync python3 python3-pip
+
+      - name: Git Config
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+
+      - name: Check Manifest Refs
+        run: |
+          echo "=== Remote Branches ==="
+          git ls-remote --heads "${{ inputs.MANIFEST_URL }}" | grep -E "refs/heads/(10|10-mtk|10-nad)$" || true
+
+          rm -rf manifest_check
+          git clone --depth 1 -b "${{ inputs.MANIFEST_BRANCH }}" \
+            "${{ inputs.MANIFEST_URL }}" manifest_check || true
+
+          echo "=== Manifest Files ==="
+          ls -la manifest_check || true
+          find manifest_check -maxdepth 2 -type f -name "*.xml" || true
+
+          echo "=== README ==="
+          cat manifest_check/README.md || true
+
+      - name: Init Repo
+        run: |
+          mkdir -p "$WORKSPACE"
+          cd "$WORKSPACE"
+
+          repo init -u "${{ inputs.MANIFEST_URL }}" \
+            -b "${{ inputs.MANIFEST_BRANCH }}" \
+            -m "${{ inputs.MANIFEST_FILE }}" \
+            --no-repo-verify
+
+          echo "=== Manifest ==="
+          ls -la .repo/manifests
+          cat ".repo/manifests/${{ inputs.MANIFEST_FILE }}" || true
+
+      - name: Sync Repo
+        run: |
+          cd "$WORKSPACE"
+          repo sync -c --force-sync --no-tags -j4
+
+      - name: Clone Device Tree
+        if: inputs.DEVICE_TREE != ''
+        run: |
+          cd "$WORKSPACE"
+          mkdir -p "$(dirname "${{ inputs.DEVICE_PATH }}")"
+          git clone -b "${{ inputs.DEVICE_TREE_BRANCH }}" \
+            "${{ inputs.DEVICE_TREE }}" "${{ inputs.DEVICE_PATH }}"
+
+      - name: Clone Kernel
+        if: inputs.KERNEL_TREE != ''
+        run: |
+          cd "$WORKSPACE"
+          mkdir -p "$(dirname "${{ inputs.KERNEL_PATH }}")"
+          git clone -b "${{ inputs.KERNEL_BRANCH }}" \
+            "${{ inputs.KERNEL_TREE }}" "${{ inputs.KERNEL_PATH }}"
+
+      - name: Clone Vendor
+        if: inputs.VENDOR_TREE != ''
+        run: |
+          cd "$WORKSPACE"
+          mkdir -p "$(dirname "${{ inputs.VENDOR_PATH }}")"
+          git clone -b "${{ inputs.VENDOR_BRANCH }}" \
+            "${{ inputs.VENDOR_TREE }}" "${{ inputs.VENDOR_PATH }}"
+
+      - name: Inspect Source
+        if: always()
+        run: |
+          cd "$WORKSPACE"
+
+          echo "=== ROOT ==="
+          ls -la
+
+          echo "=== DT ==="
+          ls -la "${{ inputs.DEVICE_PATH }}" || true
+
+          echo "=== AndroidProducts ==="
+          find "${{ inputs.DEVICE_PATH }}" -maxdepth 2 -type f \
+            -name "AndroidProducts.mk" -exec cat {} \; || true
+
+          echo "=== BoardConfig ==="
+          find "${{ inputs.DEVICE_PATH }}" -maxdepth 2 -type f \
+            -name "BoardConfig.mk" -exec cat {} \; || true
+
+          echo "=== Grep Nusantara ==="
+          grep -RIn "nusantara\|NUSANTARA\|a2corelte" \
+            "${{ inputs.DEVICE_PATH }}" || true
+
+      - name: Build ROM
+        if: success()
+        run: |
+          cd "$WORKSPACE"
+          source build/envsetup.sh
+          lunch "${{ inputs.LUNCH_TARGET }}"
+          mka "${{ inputs.BUILD_TARGET }}" -j4
+
+      - name: Upload Artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nusantara-A10-${{ github.run_id }}
+          path: |
+            ${{ env.WORKSPACE }}/out/target/product/**/*.zip
+            ${{ env.WORKSPACE }}/out/target/product/**/*.img
+            ${{ env.WORKSPACE }}/out/target/product/**/*.md5

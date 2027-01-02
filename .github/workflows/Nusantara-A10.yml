@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       MANIFEST_URL:
-        description: 'Manifest URL'
+        description: 'Nusantara Manifest URL'
         required: true
         default: 'https://github.com/NusantaraProject-ROM/android_manifest.git'
       MANIFEST_BRANCH:
@@ -31,14 +31,30 @@ on:
         description: 'DT Branch'
         required: true
         default: 'lineage-17.1'
-      KERNEL_REPO:
-        description: 'Kernel Repo (kosongkan kalau tidak)'
-        required: false
-        default: ''
-      VENDOR_REPO:
-        description: 'Vendor Repo (kosongkan kalau tidak)'
-        required: false
-        default: ''
+      COMMON_REPO:
+        description: 'Common Repo'
+        required: true
+        default: 'foxtoyevski/android_device_samsung_universal7870-common'
+      COMMON_PATH:
+        description: 'Common Path'
+        required: true
+        default: 'device/samsung/universal7870-common'
+      COMMON_BRANCH:
+        description: 'Common Branch'
+        required: true
+        default: 'lineage-17.1'
+      DEVICESETTINGS_REPO:
+        description: 'DeviceSettings Repo'
+        required: true
+        default: 'LineageOS/android_packages_resources_devicesettings'
+      DEVICESETTINGS_PATH:
+        description: 'DeviceSettings Path'
+        required: true
+        default: 'packages/resources/devicesettings'
+      DEVICESETTINGS_BRANCH:
+        description: 'DeviceSettings Branch'
+        required: true
+        default: 'lineage-17.1'
 
 env:
   WORKSPACE: /home/runner/work/nusantara/nusantara
@@ -105,51 +121,72 @@ jobs:
           cd "$WORKSPACE"
           repo init -u "${{ inputs.MANIFEST_URL }}" -b "${{ inputs.MANIFEST_BRANCH }}" -g all --no-clone-bundle
 
-      - name: Sync Repo
+      - name: Sync Repo First
         run: |
           cd "$WORKSPACE"
           repo sync -c --force-sync --no-tags --no-clone-bundle -j2
 
-      - name: Clone DT
+      - name: Create Local Manifest
         run: |
           cd "$WORKSPACE"
-          mkdir -p "${{ inputs.DEVICE_PATH }}"
+          mkdir -p .repo/local_manifests
 
-          if [ -d "${{ inputs.DEVICE_PATH }}/.git" ]; then
-            echo "DT sudah ada"
-          else
-            git clone "https://github.com/${{ inputs.DT_REPO }}.git" "${{ inputs.DEVICE_PATH }}"
-          fi
+          cat > .repo/local_manifests/a2corelte.xml <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+            <project name="${{ inputs.DT_REPO }}"
+                     path="${{ inputs.DEVICE_PATH }}"
+                     remote="github"
+                     revision="${{ inputs.DT_BRANCH }}" />
 
-          cd "${{ inputs.DEVICE_PATH }}"
-          git checkout "${{ inputs.DT_BRANCH }}" || true
-          git pull || true
-          ls -la
+            <project name="${{ inputs.COMMON_REPO }}"
+                     path="${{ inputs.COMMON_PATH }}"
+                     remote="github"
+                     revision="${{ inputs.COMMON_BRANCH }}" />
 
-      - name: Clone Kernel
-        if: inputs.KERNEL_REPO != ''
+            <project name="${{ inputs.DEVICESETTINGS_REPO }}"
+                     path="${{ inputs.DEVICESETTINGS_PATH }}"
+                     remote="github"
+                     revision="${{ inputs.DEVICESETTINGS_BRANCH }}" />
+          </manifest>
+          EOF
+
+          echo "=== LOCAL MANIFEST ==="
+          cat .repo/local_manifests/a2corelte.xml
+
+      - name: Re-Sync With Local Manifest
         run: |
           cd "$WORKSPACE"
-          mkdir -p kernel/samsung/a2corelte
+          repo sync -c --force-sync --no-tags --no-clone-bundle -j2
 
-          if [ ! -d kernel/samsung/a2corelte/.git ]; then
-            git clone "https://github.com/${{ inputs.KERNEL_REPO }}.git" kernel/samsung/a2corelte
-          fi
-
-      - name: Clone Vendor
-        if: inputs.VENDOR_REPO != ''
+      - name: Force Verify DT
         run: |
           cd "$WORKSPACE"
-          mkdir -p vendor/samsung/a2corelte
 
-          if [ ! -d vendor/samsung/a2corelte/.git ]; then
-            git clone "https://github.com/${{ inputs.VENDOR_REPO }}.git" vendor/samsung/a2corelte
-          fi
+          echo "=== DT EXISTS ==="
+          ls -la "${{ inputs.DEVICE_PATH }}" || true
+
+          echo "=== COMMON EXISTS ==="
+          ls -la "${{ inputs.COMMON_PATH }}" || true
+
+          echo "=== DEVICESETTINGS EXISTS ==="
+          ls -la "${{ inputs.DEVICESETTINGS_PATH }}" || true
+
+          echo "=== ANDROID PRODUCTS ==="
+          cat "${{ inputs.DEVICE_PATH }}/AndroidProducts.mk" || true
+
+          echo "=== NUSANTARA MK ==="
+          cat "${{ inputs.DEVICE_PATH }}/nusantara_a2corelte.mk" || true
+
+          echo "=== CHECK BAD LINEAGE ==="
+          grep -RIn "vendor/lineage/config/common_full_phone.mk" "${{ inputs.DEVICE_PATH }}" || true
+
+          echo "=== CHECK NUSANTARA DEVICES ==="
+          find . -maxdepth 5 -iname "*a2core*" || true
 
       - name: Deep Inspect
         if: always()
         run: |
-          mkdir -p "$WORKSPACE"
           cd "$WORKSPACE" || exit 1
 
           echo "=== PWD ==="
@@ -158,26 +195,8 @@ jobs:
           echo "=== WORKSPACE ==="
           ls -la
 
-          echo "=== DT ROOT ==="
-          ls -la "${{ inputs.DEVICE_PATH }}" || true
-
           echo "=== DT TREE ==="
-          find "${{ inputs.DEVICE_PATH }}" -maxdepth 3 -type f | head -300
-
-          echo "=== AndroidProducts ==="
-          cat "${{ inputs.DEVICE_PATH }}/AndroidProducts.mk" || true
-
-          echo "=== LINEAGE MK ==="
-          cat "${{ inputs.DEVICE_PATH }}/lineage_a2corelte.mk" || true
-
-          echo "=== NUSANTARA MK ==="
-          cat "${{ inputs.DEVICE_PATH }}/nusantara_a2corelte.mk" || true
-
-          echo "=== BOARDCONFIG ==="
-          cat "${{ inputs.DEVICE_PATH }}/BoardConfig.mk" || true
-
-          echo "=== DEVICE MK HEAD ==="
-          head -120 "${{ inputs.DEVICE_PATH }}/device.mk" || true
+          find "${{ inputs.DEVICE_PATH }}" -maxdepth 3 -type f | head -400
 
           echo "=== ALL MK ==="
           find "${{ inputs.DEVICE_PATH }}" -type f -name "*.mk" | while read f; do
@@ -185,12 +204,17 @@ jobs:
             cat "$f"
           done
 
-          echo "=== GREP ==="
-          grep -RIn "a2corelte\|nusantara\|lineage\|vendor/lineage\|common_full_phone" "${{ inputs.DEVICE_PATH }}" || true
+          echo "=== SOUNDS MK ==="
+          cat "${{ inputs.DEVICE_PATH }}/sounds.mk" || true
 
-          echo "=== NUSANTARA DEVICES ==="
-          find device -maxdepth 4 -iname "*a2core*" || true
-          ls -la device/nusantara || true
+          echo "=== DEVICE MK ==="
+          cat "${{ inputs.DEVICE_PATH }}/device.mk" || true
+
+          echo "=== ENVSETUP ==="
+          ls -la build/envsetup.sh || true
+
+          echo "=== VENDOR LINEAGE ==="
+          ls -la vendor/lineage/config/common_full_phone.mk || true
 
       - name: Build ROM
         if: success()

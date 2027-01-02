@@ -4,9 +4,6 @@
 
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 
-# Pakai device.mk yang sudah ada
-$(call inherit-product, $(LOCAL_PATH)/device.mk)
-
 PRODUCT_NAME := nusantara_a2corelte
 PRODUCT_DEVICE := a2corelte
 PRODUCT_BRAND := samsung
